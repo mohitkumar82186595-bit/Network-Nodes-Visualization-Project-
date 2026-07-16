@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Network Nodes Visualization</title>
+<style>
+    /* ==========================
+   Google Font
+========================== */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap');
+
+/* ==========================
+   Reset
+========================== */
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:'Poppins',sans-serif;
+}
+
+html,body{
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    background:#040814;
+}
+
+/* ==========================
+   Canvas
+========================== */
+
+#network{
+    position:fixed;
+    inset:0;
+    width:100%;
+    height:100%;
+    display:block;
+    background:
+    radial-gradient(circle at center,#081529 0%,#050914 60%,#02040b 100%);
+}
+
+/* ==========================
+   HUD
+========================== */
+
+.hud{
+
+    position:fixed;
+    top:25px;
+    left:50%;
+    transform:translateX(-50%);
+
+    width:900px;
+    max-width:95%;
+
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+
+    padding:18px 30px;
+
+    border:1px solid rgba(0,255,255,.25);
+
+    background:rgba(0,10,25,.45);
+
+    backdrop-filter:blur(14px);
+
+    border-radius:14px;
+
+    box-shadow:
+    0 0 30px rgba(0,255,255,.12);
+
+    z-index:10;
+
+}
+
+.hud h2{
+
+    color:#00f5ff;
+    font-size:24px;
+    letter-spacing:1px;
+
+    text-shadow:
+    0 0 8px cyan,
+    0 0 20px cyan;
+
+}
+
+/* ==========================
+   Stats
+========================== */
+
+.stats{
+
+    display:flex;
+    gap:35px;
+
+}
+
+.stats span{
+
+    color:#9cfbff;
+    font-size:15px;
+
+    letter-spacing:.5px;
+
+}
+
+/* ==========================
+   Status Animation
+========================== */
+
+#status{
+
+    color:#34ff84;
+    font-weight:600;
+
+    animation:blink 1.2s infinite;
+
+}
+
+@keyframes blink{
+
+0%,100%{
+
+opacity:1;
+
+}
+
+50%{
+
+opacity:.3;
+
+}
+
+}
+
+/* ==========================
+   Decorative Grid
+========================== */
+
+body::before{
+
+content:"";
+
+position:fixed;
+inset:0;
+
+background:
+
+linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),
+
+linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);
+
+background-size:40px 40px;
+
+pointer-events:none;
+
+}
+
+/* ==========================
+   Corner Glow
+========================== */
+
+body::after{
+
+content:"";
+
+position:fixed;
+
+width:700px;
+height:700px;
+
+left:50%;
+top:50%;
+
+transform:translate(-50%,-50%);
+
+background:
+
+radial-gradient(circle,
+rgba(0,255,255,.08),
+transparent 70%);
+
+pointer-events:none;
+
+}
+
+/* ==========================
+   Responsive
+========================== */
+
+@media(max-width:700px){
+
+.hud{
+
+flex-direction:column;
+gap:14px;
+padding:18px;
+
+}
+
+.hud h2{
+
+font-size:18px;
+
+}
+
+.stats{
+
+flex-wrap:wrap;
+justify-content:center;
+gap:18px;
+
+}
+
+.stats span{
+
+font-size:13px;
+
+}
+
+}
+</style>
+</head>
+
+<body>
+
+<div class="hud">
+    <h2>🌐 Network Nodes Visualization</h2>
+
+    <div class="stats">
+        <span id="packets">Packets : 0</span>
+        <span id="devices">Devices : 8</span>
+        <span id="status">Status : ONLINE</span>
+    </div>
+</div>
+
+<canvas id="network"></canvas>
+
+<script>
+    const canvas = document.getElementById("network");
+const ctx = canvas.getContext("2d");
+
+let width, height;
+
+function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+    createNetwork();
+}
+
+window.addEventListener("resize", resize);
+
+const packetCounter = document.getElementById("packets");
+const deviceCounter = document.getElementById("devices");
+
+let packetCount = 0;
+
+const devices = [];
+const links = [];
+const packets = [];
+
+class Device {
+
+    constructor(id, type, x, y, color) {
+
+        this.id = id;
+        this.type = type;
+        this.x = x;
+        this.y = y;
+
+        this.radius = 26;
+        this.color = color;
+
+        this.pulse = 0;
+
+    }
+
+    draw() {
+
+        if (this.pulse > 0)
+            this.pulse -= 0.04;
+
+        const glow = 25 + this.pulse * 40;
+
+        ctx.save();
+
+        ctx.shadowBlur = glow;
+        ctx.shadowColor = this.color;
+
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+
+        ctx.fillStyle = "#fff";
+        ctx.font = "12px Poppins";
+        ctx.textAlign = "center";
+        ctx.fillText(this.type, this.x, this.y + 45);
+
+        drawIcon(this);
+
+        ctx.restore();
+
+    }
+
+}
+
+function drawIcon(device) {
+
+    ctx.strokeStyle = "#00141d";
+    ctx.lineWidth = 2;
+
+    switch (device.type) {
+
+        case "Router":
+
+            ctx.beginPath();
+            ctx.moveTo(device.x - 10, device.y);
+            ctx.lineTo(device.x + 10, device.y);
+
+            ctx.moveTo(device.x, device.y - 10);
+            ctx.lineTo(device.x, device.y + 10);
+
+            ctx.stroke();
+
+            break;
+
+        case "Server":
+
+            ctx.strokeRect(device.x - 8, device.y - 12, 16, 24);
+
+            break;
+
+        case "Database":
+
+            ctx.beginPath();
+            ctx.ellipse(device.x, device.y - 8, 10, 4, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeRect(device.x - 10, device.y - 8, 20, 16);
+
+            ctx.beginPath();
+            ctx.ellipse(device.x, device.y + 8, 10, 4, 0, 0, Math.PI);
+            ctx.stroke();
+
+            break;
+
+        case "Firewall":
+
+            ctx.strokeRect(device.x - 9, device.y - 9, 18, 18);
+
+            ctx.beginPath();
+            ctx.moveTo(device.x - 9, device.y);
+            ctx.lineTo(device.x + 9, device.y);
+            ctx.stroke();
+
+            break;
+
+        case "Cloud":
+
+            ctx.beginPath();
+            ctx.arc(device.x - 7, device.y, 6, 0, Math.PI * 2);
+            ctx.arc(device.x, device.y - 5, 8, 0, Math.PI * 2);
+            ctx.arc(device.x + 8, device.y, 6, 0, Math.PI * 2);
+            ctx.stroke();
+
+            break;
+
+        default:
+
+            ctx.beginPath();
+            ctx.arc(device.x, device.y, 6, 0, Math.PI * 2);
+            ctx.stroke();
+
+    }
+
+}
+
+class Link {
+
+    constructor(a, b) {
+
+        this.a = a;
+        this.b = b;
+
+    }
+
+    draw() {
+
+        ctx.beginPath();
+        ctx.moveTo(this.a.x, this.a.y);
+        ctx.lineTo(this.b.x, this.b.y);
+
+        ctx.strokeStyle = "rgba(0,255,255,.35)";
+        ctx.lineWidth = 2;
+
+        ctx.stroke();
+
+    }
+
+}
+
+function createNetwork() {
+
+    devices.length = 0;
+    links.length = 0;
+
+    const cx = width / 2;
+    const cy = height / 2;
+
+    devices.push(
+        new Device(0, "Cloud", cx, 90, "#7ed6ff"),
+        new Device(1, "Firewall", cx, 190, "#ff8f00"),
+        new Device(2, "Router", cx, 310, "#00e5ff"),
+        new Device(3, "Server", cx - 260, 480, "#4caf50"),
+        new Device(4, "Database", cx + 260, 480, "#ff4081"),
+        new Device(5, "PC", cx - 420, 650, "#4fc3f7"),
+        new Device(6, "PC", cx, 650, "#4fc3f7"),
+        new Device(7, "PC", cx + 420, 650, "#4fc3f7")
+    );
+
+    function connect(a, b) {
+        links.push(new Link(devices[a], devices[b]));
+    }
+
+    connect(0,1);
+    connect(1,2);
+
+    connect(2,3);
+    connect(2,4);
+
+    connect(3,5);
+    connect(3,6);
+
+    connect(4,6);
+    connect(4,7);
+
+    deviceCounter.textContent = "Devices : " + devices.length;
+
+}
+
+resize();
+/* =====================================================
+   Packet Animation + Main Loop
+=====================================================*/
+
+class Packet {
+
+    constructor(link) {
+
+        this.link = link;
+        this.t = Math.random();
+        this.speed = 0.003 + Math.random() * 0.004;
+
+    }
+
+    update() {
+
+        this.t += this.speed;
+
+        if (this.t >= 1) {
+
+            this.link.b.pulse = 1;
+            packetCount++;
+
+            packetCounter.textContent =
+                "Packets : " + packetCount;
+
+            this.t = 0;
+
+            // reverse direction
+            [this.link.a, this.link.b] =
+                [this.link.b, this.link.a];
+
+        }
+
+    }
+
+    draw() {
+
+        const x =
+            this.link.a.x +
+            (this.link.b.x - this.link.a.x) * this.t;
+
+        const y =
+            this.link.a.y +
+            (this.link.b.y - this.link.a.y) * this.t;
+
+        ctx.save();
+
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = "#ffffff";
+
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+
+        ctx.restore();
+
+    }
+
+}
+
+/* =============================
+   Create Packets
+============================= */
+
+function createPackets() {
+
+    packets.length = 0;
+
+    links.forEach(link => {
+
+        packets.push(new Packet(link));
+
+    });
+
+}
+
+createPackets();
+
+/* =============================
+   Animated Link Glow
+============================= */
+
+function drawLinks() {
+
+    links.forEach(link => {
+
+        ctx.save();
+
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = "#00ffff";
+
+        ctx.beginPath();
+
+        ctx.moveTo(link.a.x, link.a.y);
+        ctx.lineTo(link.b.x, link.b.y);
+
+        ctx.strokeStyle = "rgba(0,255,255,.45)";
+        ctx.lineWidth = 2;
+
+        ctx.stroke();
+
+        ctx.restore();
+
+    });
+
+}
+
+/* =============================
+   Draw Devices
+============================= */
+
+function drawDevices(){
+
+    devices.forEach(device=>{
+
+        device.draw();
+
+    });
+
+}
+
+/* =============================
+   Update Packets
+============================= */
+
+function updatePackets(){
+
+    packets.forEach(packet=>{
+
+        packet.update();
+        packet.draw();
+
+    });
+
+}
+
+/* =============================
+   Background Stars
+============================= */
+
+const stars=[];
+
+for(let i=0;i<120;i++){
+
+    stars.push({
+
+        x:Math.random()*window.innerWidth,
+        y:Math.random()*window.innerHeight,
+        r:Math.random()*2,
+        o:Math.random()
+
+    });
+
+}
+
+function drawStars(){
+
+    stars.forEach(s=>{
+
+        s.o+=0.01;
+
+        ctx.beginPath();
+
+        ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+
+        ctx.fillStyle=
+        `rgba(255,255,255,${
+        0.4+Math.sin(s.o)*0.3
+        })`;
+
+        ctx.fill();
+
+    });
+
+}
+
+/* =============================
+   Animation Loop
+============================= */
+
+function animate(){
+
+    ctx.clearRect(0,0,width,height);
+
+    drawStars();
+
+    drawLinks();
+
+    drawDevices();
+
+    updatePackets();
+
+    requestAnimationFrame(animate);
+
+}
+
+animate();
+</script>
+
+</body>
+</html>
